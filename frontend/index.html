@@ -1,0 +1,903 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>FocusTrack — Task Timer</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet"/>
+<style>
+/* ─── Reset & Variables ─────────────────────── */
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#0a0a0f;
+  --surface:#12121a;
+  --surface2:#1a1a26;
+  --border:#252535;
+  --accent:#7c6bff;
+  --accent2:#ff6b9d;
+  --accent3:#6bffd4;
+  --text:#e8e8f0;
+  --muted:#6b6b8a;
+  --danger:#ff4d6d;
+  --success:#4dffb8;
+  --radius:12px;
+  --font-display:'Syne',sans-serif;
+  --font-mono:'JetBrains Mono',monospace;
+}
+body{
+  font-family:var(--font-display);
+  background:var(--bg);
+  color:var(--text);
+  min-height:100vh;
+  overflow-x:hidden;
+}
+
+/* ─── Background ────────────────────────────── */
+body::before{
+  content:'';
+  position:fixed;inset:0;
+  background:
+    radial-gradient(ellipse 80% 50% at 20% -10%, rgba(124,107,255,.15) 0%, transparent 60%),
+    radial-gradient(ellipse 60% 40% at 80% 110%, rgba(255,107,157,.1) 0%, transparent 60%);
+  pointer-events:none;z-index:0;
+}
+
+/* ─── Auth Screen ───────────────────────────── */
+#auth-screen{
+  position:fixed;inset:0;z-index:100;
+  display:flex;align-items:center;justify-content:center;
+  background:var(--bg);
+}
+.auth-card{
+  width:min(420px,94vw);
+  background:var(--surface);
+  border:1px solid var(--border);
+  border-radius:20px;
+  padding:48px 40px 40px;
+  position:relative;
+  box-shadow:0 32px 80px rgba(0,0,0,.6), 0 0 0 1px rgba(124,107,255,.1);
+  animation:slideUp .5s cubic-bezier(.16,1,.3,1);
+}
+@keyframes slideUp{from{opacity:0;transform:translateY(30px)}to{opacity:1;transform:translateY(0)}}
+
+.auth-logo{
+  font-size:1.6rem;font-weight:800;letter-spacing:-1px;
+  background:linear-gradient(135deg,var(--accent),var(--accent2));
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;
+  margin-bottom:8px;
+}
+.auth-sub{font-size:.85rem;color:var(--muted);margin-bottom:32px;}
+
+.tab-row{display:flex;gap:4px;background:var(--surface2);padding:4px;border-radius:10px;margin-bottom:28px;}
+.tab-btn{
+  flex:1;padding:10px;border:none;background:none;cursor:pointer;
+  font-family:var(--font-display);font-size:.85rem;font-weight:600;
+  color:var(--muted);border-radius:7px;transition:all .2s;
+}
+.tab-btn.active{background:var(--accent);color:#fff;}
+
+.form-group{margin-bottom:18px;}
+.form-label{display:block;font-size:.78rem;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;margin-bottom:8px;}
+.form-input{
+  width:100%;padding:12px 16px;
+  background:var(--surface2);border:1px solid var(--border);border-radius:10px;
+  color:var(--text);font-family:var(--font-mono);font-size:.9rem;
+  outline:none;transition:border-color .2s,box-shadow .2s;
+}
+.form-input:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(124,107,255,.15);}
+.form-input::placeholder{color:var(--muted);}
+
+.auth-error{
+  background:rgba(255,77,109,.12);border:1px solid rgba(255,77,109,.3);
+  color:#ff8099;border-radius:8px;padding:10px 14px;font-size:.82rem;
+  margin-bottom:16px;display:none;
+}
+.auth-error.show{display:block;}
+
+.btn-primary{
+  width:100%;padding:14px;border:none;cursor:pointer;
+  background:linear-gradient(135deg,var(--accent) 0%,#9b8aff 100%);
+  color:#fff;font-family:var(--font-display);font-size:.95rem;font-weight:700;
+  border-radius:10px;transition:all .2s;letter-spacing:.02em;
+  position:relative;overflow:hidden;
+}
+.btn-primary:hover{transform:translateY(-1px);box-shadow:0 8px 24px rgba(124,107,255,.4);}
+.btn-primary:active{transform:translateY(0);}
+.btn-primary:disabled{opacity:.6;cursor:not-allowed;transform:none;}
+
+/* ─── App Shell ─────────────────────────────── */
+#app{display:none;position:relative;z-index:1;min-height:100vh;}
+
+.topbar{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:18px 32px;border-bottom:1px solid var(--border);
+  background:rgba(10,10,15,.8);backdrop-filter:blur(12px);
+  position:sticky;top:0;z-index:50;
+}
+.topbar-logo{font-size:1.2rem;font-weight:800;letter-spacing:-0.5px;
+  background:linear-gradient(135deg,var(--accent),var(--accent2));
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;}
+.topbar-user{display:flex;align-items:center;gap:12px;}
+.user-badge{
+  font-size:.78rem;color:var(--muted);font-family:var(--font-mono);
+  background:var(--surface2);padding:6px 12px;border-radius:20px;
+  border:1px solid var(--border);
+}
+.btn-logout{
+  background:none;border:1px solid var(--border);color:var(--muted);
+  padding:6px 14px;border-radius:8px;cursor:pointer;font-size:.78rem;
+  font-family:var(--font-display);transition:all .2s;
+}
+.btn-logout:hover{border-color:var(--danger);color:var(--danger);}
+
+/* ─── Nav Tabs ──────────────────────────────── */
+.nav-tabs{
+  display:flex;gap:0;padding:0 32px;
+  border-bottom:1px solid var(--border);
+  background:var(--surface);
+}
+.nav-tab{
+  padding:16px 24px;border:none;background:none;cursor:pointer;
+  font-family:var(--font-display);font-size:.88rem;font-weight:600;
+  color:var(--muted);border-bottom:2px solid transparent;margin-bottom:-1px;
+  transition:all .2s;display:flex;align-items:center;gap:8px;
+}
+.nav-tab.active{color:var(--accent);border-bottom-color:var(--accent);}
+.nav-tab:hover:not(.active){color:var(--text);}
+
+/* ─── Content ───────────────────────────────── */
+.tab-content{display:none;padding:32px;}
+.tab-content.active{display:block;}
+
+/* ─── Timer Section ─────────────────────────── */
+.timer-layout{display:grid;grid-template-columns:1fr 340px;gap:28px;max-width:1100px;}
+@media(max-width:800px){.timer-layout{grid-template-columns:1fr;}}
+
+.timer-card{
+  background:var(--surface);border:1px solid var(--border);border-radius:20px;padding:40px;
+  display:flex;flex-direction:column;align-items:center;gap:24px;
+}
+
+.task-select-area{width:100%;display:flex;flex-direction:column;gap:12px;}
+.task-select-label{font-size:.78rem;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;}
+
+.task-select-row{display:flex;gap:10px;}
+.task-select{
+  flex:1;padding:12px 16px;
+  background:var(--surface2);border:1px solid var(--border);border-radius:10px;
+  color:var(--text);font-family:var(--font-display);font-size:.9rem;
+  outline:none;cursor:pointer;
+}
+.task-select option{background:var(--surface2);}
+.btn-add-task{
+  padding:12px 16px;background:var(--surface2);border:1px solid var(--border);
+  border-radius:10px;color:var(--accent);cursor:pointer;font-size:1.1rem;
+  transition:all .2s;
+}
+.btn-add-task:hover{background:rgba(124,107,255,.15);border-color:var(--accent);}
+
+/* Timer Clock */
+.clock-ring{position:relative;width:220px;height:220px;}
+.clock-ring svg{position:absolute;inset:0;transform:rotate(-90deg);}
+.clock-bg{fill:none;stroke:var(--surface2);stroke-width:8;}
+.clock-progress{fill:none;stroke:url(#clockGrad);stroke-width:8;stroke-linecap:round;
+  transition:stroke-dashoffset .5s ease;stroke-dasharray:628;stroke-dashoffset:628;}
+.clock-display{
+  position:absolute;inset:0;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;
+}
+.clock-time{font-family:var(--font-mono);font-size:2.8rem;font-weight:500;letter-spacing:-1px;color:var(--text);}
+.clock-label{font-size:.72rem;color:var(--muted);text-transform:uppercase;letter-spacing:.1em;margin-top:4px;}
+
+/* Timer Controls */
+.timer-controls{display:flex;gap:12px;}
+.btn-timer{
+  padding:14px 28px;border:none;cursor:pointer;border-radius:12px;
+  font-family:var(--font-display);font-size:.9rem;font-weight:700;
+  transition:all .2s;
+}
+.btn-start{background:linear-gradient(135deg,var(--accent3),#4dffc3);color:#0a0a0f;}
+.btn-start:hover{transform:translateY(-1px);box-shadow:0 8px 24px rgba(107,255,212,.3);}
+.btn-pause{background:linear-gradient(135deg,#ffd06b,#ffb84d);color:#0a0a0f;}
+.btn-pause:hover{transform:translateY(-1px);box-shadow:0 8px 24px rgba(255,208,107,.3);}
+.btn-stop{background:var(--surface2);border:1px solid var(--border);color:var(--danger);}
+.btn-stop:hover{border-color:var(--danger);background:rgba(255,77,109,.1);}
+
+.active-task-chip{
+  background:rgba(124,107,255,.12);border:1px solid rgba(124,107,255,.3);
+  border-radius:20px;padding:8px 16px;font-size:.82rem;color:var(--accent);
+  font-family:var(--font-mono);display:none;
+}
+.active-task-chip.show{display:block;}
+
+/* Tasks sidebar */
+.tasks-panel{
+  background:var(--surface);border:1px solid var(--border);border-radius:20px;padding:24px;
+  display:flex;flex-direction:column;gap:16px;
+}
+.panel-title{font-size:.9rem;font-weight:700;display:flex;align-items:center;justify-content:space-between;}
+.tasks-list{display:flex;flex-direction:column;gap:8px;flex:1;overflow-y:auto;max-height:400px;}
+.task-item{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:10px 14px;background:var(--surface2);border-radius:8px;
+  border:1px solid var(--border);font-size:.85rem;cursor:pointer;
+  transition:all .2s;
+}
+.task-item:hover{border-color:var(--accent);background:rgba(124,107,255,.08);}
+.task-item.selected{border-color:var(--accent);background:rgba(124,107,255,.15);color:var(--accent);}
+.task-del{background:none;border:none;color:var(--muted);cursor:pointer;font-size:.85rem;padding:2px 6px;border-radius:4px;transition:color .2s;}
+.task-del:hover{color:var(--danger);}
+
+/* Add task inline */
+.add-task-form{display:flex;gap:8px;}
+.add-task-input{
+  flex:1;padding:10px 12px;background:var(--surface2);border:1px solid var(--border);
+  border-radius:8px;color:var(--text);font-family:var(--font-display);font-size:.85rem;outline:none;
+}
+.add-task-input:focus{border-color:var(--accent);}
+.btn-add-sm{
+  padding:10px 14px;background:var(--accent);border:none;border-radius:8px;
+  color:#fff;cursor:pointer;font-size:.85rem;font-weight:700;transition:all .2s;
+}
+.btn-add-sm:hover{background:#9b8aff;}
+
+/* ─── Calendar / Activity Section ──────────────── */
+.activity-layout{max-width:1100px;}
+.cal-header{
+  display:flex;align-items:center;justify-content:space-between;
+  margin-bottom:28px;
+}
+.cal-title{font-size:1.4rem;font-weight:800;}
+.cal-nav{display:flex;align-items:center;gap:12px;}
+.btn-cal-nav{
+  background:var(--surface);border:1px solid var(--border);color:var(--text);
+  width:36px;height:36px;border-radius:8px;cursor:pointer;font-size:1rem;
+  display:flex;align-items:center;justify-content:center;transition:all .2s;
+}
+.btn-cal-nav:hover{border-color:var(--accent);color:var(--accent);}
+.cal-month-label{font-family:var(--font-mono);font-size:.9rem;color:var(--muted);min-width:120px;text-align:center;}
+
+.calendar-grid{
+  display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin-bottom:28px;
+}
+.cal-day-name{
+  text-align:center;font-size:.72rem;font-weight:700;color:var(--muted);
+  text-transform:uppercase;letter-spacing:.08em;padding:8px 0;
+}
+.cal-day{
+  background:var(--surface);border:1px solid var(--border);border-radius:10px;
+  min-height:80px;padding:8px;cursor:pointer;transition:all .2s;position:relative;
+  overflow:hidden;
+}
+.cal-day.empty{background:none;border-color:transparent;cursor:default;}
+.cal-day.today{border-color:var(--accent);}
+.cal-day:not(.empty):hover{border-color:var(--accent);background:rgba(124,107,255,.06);}
+.cal-day.has-data{background:rgba(107,255,212,.05);border-color:rgba(107,255,212,.25);}
+.cal-day.has-data:hover{background:rgba(107,255,212,.1);}
+.day-num{font-size:.78rem;font-weight:700;color:var(--muted);}
+.cal-day.today .day-num{color:var(--accent);}
+.day-tasks{margin-top:4px;display:flex;flex-direction:column;gap:3px;}
+.day-task-chip{
+  font-size:.65rem;padding:2px 6px;border-radius:4px;
+  font-family:var(--font-mono);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.more-badge{font-size:.62rem;color:var(--muted);padding:2px 4px;}
+
+/* Heatmap legend */
+.cal-legend{display:flex;align-items:center;gap:8px;font-size:.75rem;color:var(--muted);margin-bottom:20px;}
+.legend-dot{width:12px;height:12px;border-radius:3px;}
+
+/* Detail panel */
+.day-detail{
+  background:var(--surface);border:1px solid var(--border);border-radius:16px;
+  padding:24px;display:none;
+}
+.day-detail.show{display:block;}
+.detail-title{font-size:1rem;font-weight:700;margin-bottom:16px;display:flex;align-items:center;gap:10px;}
+.detail-title span{font-size:.78rem;color:var(--muted);font-family:var(--font-mono);font-weight:400;}
+.detail-list{display:flex;flex-direction:column;gap:10px;}
+.detail-row{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:12px 16px;background:var(--surface2);border-radius:10px;border:1px solid var(--border);
+}
+.detail-task{font-size:.88rem;font-weight:600;}
+.detail-meta{font-family:var(--font-mono);font-size:.78rem;color:var(--muted);}
+
+/* ─── Modal ──────────────────────────────────── */
+.modal-overlay{
+  position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:200;
+  display:none;align-items:center;justify-content:center;backdrop-filter:blur(4px);
+}
+.modal-overlay.show{display:flex;}
+.modal-box{
+  background:var(--surface);border:1px solid var(--border);border-radius:16px;
+  padding:32px;width:min(380px,92vw);animation:slideUp .3s cubic-bezier(.16,1,.3,1);
+}
+.modal-title{font-size:1.1rem;font-weight:700;margin-bottom:20px;}
+.modal-actions{display:flex;gap:10px;margin-top:20px;}
+.btn-sm{padding:10px 20px;border-radius:8px;cursor:pointer;font-family:var(--font-display);font-size:.85rem;font-weight:700;border:none;transition:all .2s;}
+.btn-confirm{background:var(--accent);color:#fff;}
+.btn-cancel{background:var(--surface2);border:1px solid var(--border);color:var(--muted);}
+
+/* ─── Toast ──────────────────────────────────── */
+.toast-area{position:fixed;bottom:24px;right:24px;z-index:300;display:flex;flex-direction:column;gap:8px;}
+.toast{
+  padding:12px 18px;background:var(--surface);border:1px solid var(--border);
+  border-radius:10px;font-size:.84rem;box-shadow:0 8px 24px rgba(0,0,0,.3);
+  animation:toastIn .3s ease;
+}
+@keyframes toastIn{from{opacity:0;transform:translateX(20px)}to{opacity:1;transform:translateX(0)}}
+.toast.success{border-color:var(--success);color:var(--success);}
+.toast.error{border-color:var(--danger);color:var(--danger);}
+
+/* ─── Loading Spinner ────────────────────────── */
+.spinner{width:18px;height:18px;border:2px solid rgba(255,255,255,.2);border-top-color:#fff;border-radius:50%;animation:spin .7s linear infinite;display:inline-block;vertical-align:middle;}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* Scrollbars */
+::-webkit-scrollbar{width:5px;}
+::-webkit-scrollbar-track{background:var(--surface2);}
+::-webkit-scrollbar-thumb{background:var(--border);border-radius:5px;}
+</style>
+</head>
+<body>
+
+<!-- ─── Auth Screen ─────────────────────────── -->
+<div id="auth-screen">
+  <div class="auth-card">
+    <div class="auth-logo">⏱ FocusTrack</div>
+    <div class="auth-sub">Track time. Build habits. See progress.</div>
+    <div class="tab-row">
+      <button class="tab-btn active" onclick="switchAuthTab('login')">Sign In</button>
+      <button class="tab-btn" onclick="switchAuthTab('register')">Register</button>
+    </div>
+    <div id="auth-error" class="auth-error"></div>
+    <div class="form-group">
+      <label class="form-label">Username</label>
+      <input id="auth-username" class="form-input" type="text" placeholder="your_username" autocomplete="off"/>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Password</label>
+      <input id="auth-password" class="form-input" type="password" placeholder="••••••••"/>
+    </div>
+    <button id="auth-btn" class="btn-primary" onclick="handleAuth()">Sign In</button>
+  </div>
+</div>
+
+<!-- ─── App ────────────────────────────────── -->
+<div id="app">
+  <div class="topbar">
+    <div class="topbar-logo">⏱ FocusTrack</div>
+    <div class="topbar-user">
+      <div class="user-badge" id="username-display">—</div>
+      <button class="btn-logout" onclick="logout()">Sign Out</button>
+    </div>
+  </div>
+
+  <div class="nav-tabs">
+    <button class="nav-tab active" onclick="switchTab('timer')" id="tab-timer">
+      <span>⏱</span> Timer
+    </button>
+    <button class="nav-tab" onclick="switchTab('activity')" id="tab-activity">
+      <span>📅</span> My Activity
+    </button>
+  </div>
+
+  <!-- Timer Tab -->
+  <div class="tab-content active" id="content-timer">
+    <div class="timer-layout">
+      <div class="timer-card">
+        <div class="task-select-area">
+          <div class="task-select-label">Active Task</div>
+          <div class="task-select-row">
+            <select id="task-select" class="task-select">
+              <option value="">— Select a task —</option>
+            </select>
+          </div>
+        </div>
+        <div id="active-task-chip" class="active-task-chip"></div>
+        <div class="clock-ring">
+          <svg viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <linearGradient id="clockGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" style="stop-color:#7c6bff"/>
+                <stop offset="100%" style="stop-color:#6bffd4"/>
+              </linearGradient>
+            </defs>
+            <circle class="clock-bg" cx="100" cy="100" r="88"/>
+            <circle id="clock-progress" class="clock-progress" cx="100" cy="100" r="88"/>
+          </svg>
+          <div class="clock-display">
+            <div class="clock-time" id="clock-time">00:00:00</div>
+            <div class="clock-label" id="clock-label">READY</div>
+          </div>
+        </div>
+        <div class="timer-controls">
+          <button id="btn-start" class="btn-timer btn-start" onclick="startTimer()">▶ Start</button>
+          <button id="btn-pause" class="btn-timer btn-pause" onclick="pauseTimer()" style="display:none">⏸ Pause</button>
+          <button id="btn-resume" class="btn-timer btn-start" onclick="resumeTimer()" style="display:none">▶ Resume</button>
+          <button id="btn-stop" class="btn-timer btn-stop" onclick="stopTimer()" style="display:none">■ Stop</button>
+        </div>
+      </div>
+
+      <div class="tasks-panel">
+        <div class="panel-title">
+          My Tasks
+          <span style="font-size:.72rem;color:var(--muted);font-weight:400" id="tasks-count">0 tasks</span>
+        </div>
+        <div class="tasks-list" id="tasks-list">
+          <div style="color:var(--muted);font-size:.82rem;text-align:center;padding:20px">No tasks yet</div>
+        </div>
+        <div class="add-task-form">
+          <input id="new-task-input" class="add-task-input" placeholder="Add new task…" onkeydown="if(event.key==='Enter')addTask()"/>
+          <button class="btn-add-sm" onclick="addTask()">+</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Activity Tab -->
+  <div class="tab-content" id="content-activity">
+    <div class="activity-layout">
+      <div class="cal-header">
+        <div class="cal-title">Activity Log</div>
+        <div class="cal-nav">
+          <button class="btn-cal-nav" onclick="changeMonth(-1)">‹</button>
+          <div class="cal-month-label" id="cal-month-label">May 2026</div>
+          <button class="btn-cal-nav" onclick="changeMonth(1)">›</button>
+        </div>
+      </div>
+      <div class="cal-legend">
+        <div class="legend-dot" style="background:var(--surface2);border:1px solid var(--border)"></div><span>No activity</span>
+        <div class="legend-dot" style="background:rgba(107,255,212,.2)"></div><span>Light</span>
+        <div class="legend-dot" style="background:rgba(107,255,212,.5)"></div><span>Moderate</span>
+        <div class="legend-dot" style="background:rgba(107,255,212,.85)"></div><span>Active</span>
+      </div>
+      <div class="calendar-grid" id="calendar-grid"></div>
+      <div class="day-detail" id="day-detail">
+        <div class="detail-title" id="detail-title">Selected Day</div>
+        <div class="detail-list" id="detail-list"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Toast area -->
+<div class="toast-area" id="toast-area"></div>
+
+<script>
+// ─── Config ────────────────────────────────────────────────
+const API = 'http://localhost:8000'; // Change to your server URL
+
+// ─── State ─────────────────────────────────────────────────
+let token = localStorage.getItem('ft_token') || null;
+let currentUser = localStorage.getItem('ft_user') || null;
+let authMode = 'login';
+let tasks = [];
+let timerInterval = null;
+let timerSeconds = 0;
+let timerState = 'idle'; // idle | running | paused
+let timerStart = null;
+let activeTaskId = null;
+let activeTaskName = '';
+let calYear, calMonth;
+let activityData = {};
+
+const now = new Date();
+calYear = now.getFullYear();
+calMonth = now.getMonth();
+
+// ─── Init ───────────────────────────────────────────────────
+function init() {
+  if (token) showApp();
+  else showAuth();
+}
+
+function showAuth() {
+  document.getElementById('auth-screen').style.display = 'flex';
+  document.getElementById('app').style.display = 'none';
+}
+
+function showApp() {
+  document.getElementById('auth-screen').style.display = 'none';
+  document.getElementById('app').style.display = 'block';
+  document.getElementById('username-display').textContent = currentUser;
+  loadTasks();
+}
+
+// ─── Auth ───────────────────────────────────────────────────
+function switchAuthTab(mode) {
+  authMode = mode;
+  document.querySelectorAll('.tab-btn').forEach((b,i) => {
+    b.classList.toggle('active', (i===0&&mode==='login')||(i===1&&mode==='register'));
+  });
+  document.getElementById('auth-btn').textContent = mode === 'login' ? 'Sign In' : 'Create Account';
+  hideError();
+}
+
+function showError(msg) {
+  const el = document.getElementById('auth-error');
+  el.textContent = msg;
+  el.classList.add('show');
+}
+function hideError() {
+  document.getElementById('auth-error').classList.remove('show');
+}
+
+async function handleAuth() {
+  const username = document.getElementById('auth-username').value.trim();
+  const password = document.getElementById('auth-password').value;
+  if (!username || !password) { showError('Please fill in all fields'); return; }
+
+  const btn = document.getElementById('auth-btn');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span>';
+  hideError();
+
+  try {
+    const endpoint = authMode === 'login' ? '/auth/login' : '/auth/register';
+    const res = await fetch(API + endpoint, {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({username, password})
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      showError(data.detail || 'Something went wrong');
+    } else {
+      token = data.token;
+      currentUser = data.username;
+      localStorage.setItem('ft_token', token);
+      localStorage.setItem('ft_user', currentUser);
+      showApp();
+    }
+  } catch(e) {
+    showError('Cannot connect to server. Is the backend running?');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = authMode === 'login' ? 'Sign In' : 'Create Account';
+  }
+}
+
+function logout() {
+  token = null; currentUser = null;
+  localStorage.removeItem('ft_token');
+  localStorage.removeItem('ft_user');
+  stopTimer();
+  showAuth();
+}
+
+// ─── Tabs ───────────────────────────────────────────────────
+function switchTab(tab) {
+  ['timer','activity'].forEach(t => {
+    document.getElementById('content-' + t).classList.toggle('active', t === tab);
+    document.getElementById('tab-' + t).classList.toggle('active', t === tab);
+  });
+  if (tab === 'activity') { loadActivity(); }
+}
+
+// ─── Tasks ──────────────────────────────────────────────────
+async function loadTasks() {
+  const res = await apiFetch('/tasks');
+  if (!res) return;
+  tasks = await res.json();
+  renderTasks();
+}
+
+function renderTasks() {
+  const list = document.getElementById('tasks-list');
+  const sel = document.getElementById('task-select');
+  const prevVal = sel.value;
+
+  document.getElementById('tasks-count').textContent = tasks.length + ' task' + (tasks.length!==1?'s':'');
+
+  if (!tasks.length) {
+    list.innerHTML = '<div style="color:var(--muted);font-size:.82rem;text-align:center;padding:20px">No tasks yet</div>';
+  } else {
+    list.innerHTML = tasks.map(t =>
+      `<div class="task-item ${activeTaskId===t.id?'selected':''}" onclick="selectTask(${t.id},'${escHtml(t.name)}')">
+        <span>${escHtml(t.name)}</span>
+        <button class="task-del" onclick="event.stopPropagation();deleteTask(${t.id})" title="Delete">✕</button>
+      </div>`
+    ).join('');
+  }
+
+  sel.innerHTML = '<option value="">— Select a task —</option>' +
+    tasks.map(t => `<option value="${t.id}" ${prevVal==t.id?'selected':''}>${escHtml(t.name)}</option>`).join('');
+}
+
+function selectTask(id, name) {
+  if (timerState === 'running') { toast('Stop current timer first', 'error'); return; }
+  activeTaskId = id; activeTaskName = name;
+  document.getElementById('task-select').value = id;
+  document.getElementById('active-task-chip').textContent = '🎯 ' + name;
+  document.getElementById('active-task-chip').classList.add('show');
+  renderTasks();
+}
+
+async function addTask() {
+  const input = document.getElementById('new-task-input');
+  const name = input.value.trim();
+  if (!name) return;
+  const res = await apiFetch('/tasks', {method:'POST', body:{name}});
+  if (!res) return;
+  const t = await res.json();
+  tasks.unshift(t);
+  input.value = '';
+  renderTasks();
+  toast('Task added', 'success');
+}
+
+async function deleteTask(id) {
+  if (activeTaskId === id) { toast('Cannot delete active task', 'error'); return; }
+  await apiFetch('/tasks/' + id, {method:'DELETE'});
+  tasks = tasks.filter(t => t.id !== id);
+  renderTasks();
+}
+
+// ─── Timer ──────────────────────────────────────────────────
+function startTimer() {
+  const selId = parseInt(document.getElementById('task-select').value);
+  const selTask = tasks.find(t => t.id === selId);
+  if (!selTask) { toast('Select a task first', 'error'); return; }
+  activeTaskId = selTask.id;
+  activeTaskName = selTask.name;
+  document.getElementById('active-task-chip').textContent = '🎯 ' + activeTaskName;
+  document.getElementById('active-task-chip').classList.add('show');
+
+  timerSeconds = 0;
+  timerStart = new Date();
+  timerState = 'running';
+  updateTimerUI();
+  timerInterval = setInterval(() => { timerSeconds++; updateClockDisplay(); }, 1000);
+
+  document.getElementById('btn-start').style.display = 'none';
+  document.getElementById('btn-pause').style.display = 'inline-flex';
+  document.getElementById('btn-stop').style.display = 'inline-flex';
+  document.getElementById('clock-label').textContent = 'RUNNING';
+}
+
+function pauseTimer() {
+  clearInterval(timerInterval);
+  timerState = 'paused';
+  document.getElementById('btn-pause').style.display = 'none';
+  document.getElementById('btn-resume').style.display = 'inline-flex';
+  document.getElementById('clock-label').textContent = 'PAUSED';
+}
+
+function resumeTimer() {
+  timerState = 'running';
+  timerInterval = setInterval(() => { timerSeconds++; updateClockDisplay(); }, 1000);
+  document.getElementById('btn-pause').style.display = 'inline-flex';
+  document.getElementById('btn-resume').style.display = 'none';
+  document.getElementById('clock-label').textContent = 'RUNNING';
+}
+
+async function stopTimer() {
+  clearInterval(timerInterval);
+  const ended = new Date();
+  const duration = timerSeconds;
+  timerState = 'idle';
+
+  document.getElementById('btn-start').style.display = 'inline-flex';
+  document.getElementById('btn-pause').style.display = 'none';
+  document.getElementById('btn-resume').style.display = 'none';
+  document.getElementById('btn-stop').style.display = 'none';
+  document.getElementById('clock-label').textContent = 'READY';
+  document.getElementById('active-task-chip').classList.remove('show');
+  timerSeconds = 0;
+  updateClockDisplay();
+  updateRing(0);
+
+  if (duration > 2 && activeTaskId) {
+    const dateStr = (timerStart || ended).toISOString().split('T')[0];
+    await apiFetch('/activity', {
+      method: 'POST',
+      body: {
+        task_name: activeTaskName,
+        task_id: activeTaskId,
+        duration_seconds: duration,
+        log_date: dateStr,
+        started_at: (timerStart || ended).toISOString(),
+        ended_at: ended.toISOString()
+      }
+    });
+    toast(`Logged ${formatTime(duration)} for "${activeTaskName}"`, 'success');
+  }
+  activeTaskId = null; activeTaskName = '';
+  renderTasks();
+}
+
+function updateTimerUI() { updateClockDisplay(); }
+
+function updateClockDisplay() {
+  document.getElementById('clock-time').textContent = formatTime(timerSeconds);
+  // Ring progress: 1 full revolution = 3600s (1hr)
+  const progress = Math.min(timerSeconds % 3600, 3600);
+  updateRing(progress / 3600);
+}
+
+function updateRing(frac) {
+  const circ = 2 * Math.PI * 88;
+  const offset = circ * (1 - frac);
+  document.getElementById('clock-progress').style.strokeDashoffset = offset;
+  document.getElementById('clock-progress').style.strokeDasharray = circ;
+}
+
+function formatTime(s) {
+  const h = String(Math.floor(s/3600)).padStart(2,'0');
+  const m = String(Math.floor((s%3600)/60)).padStart(2,'0');
+  const sec = String(s%60).padStart(2,'0');
+  return `${h}:${m}:${sec}`;
+}
+
+function fmtDur(s) {
+  if (s < 60) return s + 's';
+  if (s < 3600) return Math.floor(s/60) + 'm ' + (s%60) + 's';
+  return Math.floor(s/3600) + 'h ' + Math.floor((s%3600)/60) + 'm';
+}
+
+// ─── Activity Calendar ──────────────────────────────────────
+async function loadActivity() {
+  const res = await apiFetch('/activity');
+  if (!res) return;
+  activityData = await res.json();
+  renderCalendar();
+}
+
+function renderCalendar() {
+  const label = document.getElementById('cal-month-label');
+  const months = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+  label.textContent = months[calMonth] + ' ' + calYear;
+
+  const grid = document.getElementById('calendar-grid');
+  grid.innerHTML = '';
+
+  // Day names
+  ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].forEach(d => {
+    grid.innerHTML += `<div class="cal-day-name">${d}</div>`;
+  });
+
+  const firstDay = new Date(calYear, calMonth, 1).getDay();
+  const daysInMonth = new Date(calYear, calMonth + 1, 0).getDate();
+  const today = new Date();
+
+  // Empty cells
+  for (let i = 0; i < firstDay; i++) {
+    grid.innerHTML += '<div class="cal-day empty"></div>';
+  }
+
+  // Color palette for tasks
+  const taskColors = ['#7c6bff','#ff6b9d','#6bffd4','#ffd06b','#ff9b6b','#b06bff','#6baaff'];
+  const taskColorMap = {};
+  let colorIdx = 0;
+
+  const getTaskColor = (name) => {
+    if (!taskColorMap[name]) taskColorMap[name] = taskColors[colorIdx++ % taskColors.length];
+    return taskColorMap[name];
+  };
+
+  // Compute max seconds for intensity
+  let maxSec = 0;
+  Object.values(activityData).forEach(tasks => {
+    const total = tasks.reduce((a,t)=>a+t.total_seconds,0);
+    if (total > maxSec) maxSec = total;
+  });
+
+  for (let day = 1; day <= daysInMonth; day++) {
+    const dateStr = `${calYear}-${String(calMonth+1).padStart(2,'0')}-${String(day).padStart(2,'0')}`;
+    const isToday = today.getFullYear()===calYear && today.getMonth()===calMonth && today.getDate()===day;
+    const dayData = activityData[dateStr];
+    const hasData = !!dayData;
+
+    let intensity = 0;
+    if (hasData && maxSec > 0) {
+      const total = dayData.reduce((a,t)=>a+t.total_seconds,0);
+      intensity = total / maxSec;
+    }
+
+    let bgStyle = '';
+    if (hasData) {
+      const alpha = 0.1 + intensity * 0.75;
+      bgStyle = `background:rgba(107,255,212,${alpha.toFixed(2)});border-color:rgba(107,255,212,${(alpha*0.8).toFixed(2)})`;
+    }
+
+    let chipHtml = '';
+    if (hasData) {
+      const shown = dayData.slice(0,2);
+      const rest = dayData.length - 2;
+      chipHtml = shown.map(t =>
+        `<div class="day-task-chip" style="background:${getTaskColor(t.task_name)}22;color:${getTaskColor(t.task_name)}">${escHtml(t.task_name)}</div>`
+      ).join('');
+      if (rest > 0) chipHtml += `<div class="more-badge">+${rest} more</div>`;
+    }
+
+    grid.innerHTML += `
+      <div class="cal-day ${isToday?'today':''} ${hasData?'has-data':''}"
+           style="${bgStyle}"
+           onclick="selectDay('${dateStr}')">
+        <div class="day-num">${day}</div>
+        <div class="day-tasks">${chipHtml}</div>
+      </div>`;
+  }
+}
+
+function selectDay(dateStr) {
+  const detail = document.getElementById('day-detail');
+  const title = document.getElementById('detail-title');
+  const list = document.getElementById('detail-list');
+  const data = activityData[dateStr];
+  const d = new Date(dateStr + 'T00:00:00');
+  const fmt = d.toLocaleDateString('en-US', {weekday:'long',year:'numeric',month:'long',day:'numeric'});
+
+  if (!data || !data.length) {
+    detail.classList.remove('show');
+    return;
+  }
+
+  title.innerHTML = `${fmt} <span>${data.reduce((a,t)=>a+t.total_seconds,0)|0}s total</span>`;
+  const taskColors = ['#7c6bff','#ff6b9d','#6bffd4','#ffd06b','#ff9b6b','#b06bff','#6baaff'];
+  const taskColorMap = {};
+  let ci = 0;
+
+  list.innerHTML = data.map(t => {
+    if (!taskColorMap[t.task_name]) taskColorMap[t.task_name] = taskColors[ci++ % taskColors.length];
+    const col = taskColorMap[t.task_name];
+    return `<div class="detail-row">
+      <div class="detail-task" style="color:${col}">${escHtml(t.task_name)}</div>
+      <div class="detail-meta">${fmtDur(t.total_seconds)} · ${t.sessions} session${t.sessions!==1?'s':''}</div>
+    </div>`;
+  }).join('');
+
+  detail.classList.add('show');
+}
+
+function changeMonth(dir) {
+  calMonth += dir;
+  if (calMonth < 0) { calMonth = 11; calYear--; }
+  if (calMonth > 11) { calMonth = 0; calYear++; }
+  renderCalendar();
+  document.getElementById('day-detail').classList.remove('show');
+}
+
+// ─── Helpers ────────────────────────────────────────────────
+async function apiFetch(path, opts = {}) {
+  try {
+    const res = await fetch(API + path, {
+      method: opts.method || 'GET',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer ' + token
+      },
+      body: opts.body ? JSON.stringify(opts.body) : undefined
+    });
+    if (res.status === 401) { logout(); return null; }
+    return res;
+  } catch(e) {
+    toast('Network error', 'error');
+    return null;
+  }
+}
+
+function toast(msg, type = 'success') {
+  const area = document.getElementById('toast-area');
+  const el = document.createElement('div');
+  el.className = `toast ${type}`;
+  el.textContent = (type === 'success' ? '✓ ' : '✕ ') + msg;
+  area.appendChild(el);
+  setTimeout(() => el.remove(), 3500);
+}
+
+function escHtml(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+// Enter key on auth
+document.getElementById('auth-password').addEventListener('keydown', e => {
+  if (e.key === 'Enter') handleAuth();
+});
+
+init();
+</script>
+</body>
+</html>
